@@ -1,0 +1,246 @@
+--// SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+--// SETTINGS
+local aimEnabled = false
+local espEnabled = false
+local holdingRightClick = false
+local aimRadius = 150
+local smoothness = 0.25
+local activeObjects = {}
+
+--// UI
+local ScreenGui = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0,220,0,140)
+MainFrame.Position = UDim2.new(0,20,0,120)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+MainFrame.BackgroundTransparency = 0.1
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0,20)
+
+-- TITLE
+local Title = Instance.new("TextLabel", MainFrame)
+Title.Size = UDim2.new(1,0,0,30)
+Title.BackgroundTransparency = 1
+Title.Text = "นายบิสกับนายเอิร์ทช็อป"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.TextScaled = true
+Title.Font = Enum.Font.GothamBold
+
+-- ===== DRAG SYSTEM =====
+local dragging, dragInput, dragStart, startPos
+
+local function updateDrag(input)
+	local delta = input.Position - dragStart
+	MainFrame.Position = UDim2.new(
+		startPos.X.Scale,
+		startPos.X.Offset + delta.X,
+		startPos.Y.Scale,
+		startPos.Y.Offset + delta.Y
+	)
+end
+
+MainFrame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = input.Position
+		startPos = MainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+MainFrame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		updateDrag(input)
+	end
+end)
+
+-- ===== TOGGLE CREATOR FUNCTION =====
+local function createToggle(yPos, text)
+	local label = Instance.new("TextLabel", MainFrame)
+	label.Size = UDim2.new(1,0,0,20)
+	label.Position = UDim2.new(0,0,0,yPos-20)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = Color3.new(1,1,1)
+	label.TextScaled = true
+	label.Font = Enum.Font.Gotham
+	
+	local bg = Instance.new("Frame", MainFrame)
+	bg.Size = UDim2.new(0,60,0,25)
+	bg.Position = UDim2.new(0.5,-30,0,yPos)
+	bg.BackgroundColor3 = Color3.fromRGB(200,50,50)
+	bg.BorderSizePixel = 0
+	
+	Instance.new("UICorner", bg).CornerRadius = UDim.new(1,0)
+	
+	local knob = Instance.new("Frame", bg)
+	knob.Size = UDim2.new(0,23,0,23)
+	knob.Position = UDim2.new(0,1,0,1)
+	knob.BackgroundColor3 = Color3.new(1,1,1)
+	knob.BorderSizePixel = 0
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1,0)
+	
+	return bg, knob
+end
+
+-- CREATE TOGGLES
+local aimBG, aimKnob = createToggle(40, "Aim Assist")
+local espBG, espKnob = createToggle(90, "ESP Player")
+
+-- ===== AIM TOGGLE =====
+local function toggleAim()
+	aimEnabled = not aimEnabled
+	local goalKnob = {}
+	local goalBG = {}
+	
+	if aimEnabled then
+		goalKnob.Position = UDim2.new(1,-24,0,1)
+		goalBG.BackgroundColor3 = Color3.fromRGB(50,200,50)
+	else
+		goalKnob.Position = UDim2.new(0,1,0,1)
+		goalBG.BackgroundColor3 = Color3.fromRGB(200,50,50)
+	end
+	
+	local tween = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(aimKnob, tween, goalKnob):Play()
+	TweenService:Create(aimBG, tween, goalBG):Play()
+end
+
+aimBG.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		toggleAim()
+	end
+end)
+
+-- ===== ESP FUNCTIONS =====
+local function addESP(player, character)
+	if player == LocalPlayer then return end
+	if not espEnabled then return end
+	if character:FindFirstChild("RedAuraESP") then return end
+	
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "RedAuraESP"
+	highlight.FillColor = Color3.fromRGB(255,0,0)
+	highlight.FillTransparency = 0.5
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Parent = character
+	
+	activeObjects[player] = {highlight}
+end
+
+local function removeAllESP()
+	for _, objs in pairs(activeObjects) do
+		for _, obj in pairs(objs) do
+			if obj then obj:Destroy() end
+		end
+	end
+	activeObjects = {}
+end
+
+local function toggleESP()
+	espEnabled = not espEnabled
+	
+	local goalKnob = {}
+	local goalBG = {}
+	
+	if espEnabled then
+		goalKnob.Position = UDim2.new(1,-24,0,1)
+		goalBG.BackgroundColor3 = Color3.fromRGB(50,200,50)
+		
+		for _, player in pairs(Players:GetPlayers()) do
+			if player.Character then
+				addESP(player, player.Character)
+			end
+		end
+	else
+		goalKnob.Position = UDim2.new(0,1,0,1)
+		goalBG.BackgroundColor3 = Color3.fromRGB(200,50,50)
+		removeAllESP()
+	end
+	
+	local tween = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(espKnob, tween, goalKnob):Play()
+	TweenService:Create(espBG, tween, goalBG):Play()
+end
+
+espBG.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		toggleESP()
+	end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(character)
+		if espEnabled then
+			addESP(player, character)
+		end
+	end)
+end)
+
+-- ===== AIM SYSTEM =====
+UserInputService.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		holdingRightClick = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		holdingRightClick = false
+	end
+end)
+
+local function getClosestPlayer()
+	local closest
+	local shortest = aimRadius
+	
+	for _, player in pairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+			local head = player.Character.Head
+			local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+			if onScreen then
+				local distance = (Vector2.new(screenPos.X,screenPos.Y) -
+					Vector2.new(Mouse.X,Mouse.Y)).Magnitude
+				if distance < shortest then
+					shortest = distance
+					closest = head
+				end
+			end
+		end
+	end
+	
+	return closest
+end
+
+RunService.RenderStepped:Connect(function()
+	if aimEnabled and holdingRightClick then
+		local target = getClosestPlayer()
+		if target then
+			local newCF = CFrame.new(Camera.CFrame.Position, target.Position)
+			Camera.CFrame = Camera.CFrame:Lerp(newCF, smoothness)
+		end
+	end
+end)
